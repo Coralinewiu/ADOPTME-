@@ -1,0 +1,10 @@
+{
+  "name": "Adopt Me",
+  "description": "One-stop Philippine pet marketplace, vet & service locator, and pet adoption hub.",
+  "requestFramePermissions": [
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

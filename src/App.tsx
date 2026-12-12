@@ -4,6 +4,7 @@ import { AdminDashboard } from './components/AdminDashboard';
 import { AdoptSection } from './components/AdoptSection';
 import { AuthModal } from './components/AuthModal';
 import { CartCheckoutDrawer } from './components/CartCheckoutDrawer';
+import { ContactFaqSection } from './components/ContactFaqSection';
 import { Hero } from './components/Hero';
 import { LocatorSection } from './components/LocatorSection';
 import { MarketplaceSection } from './components/MarketplaceSection';
@@ -15,9 +16,9 @@ import {
   HowItWorksSection,
   SavedFavoritesView,
 } from './components/OrdersAndSavedView';
+import { PrivacyPolicyPage } from './components/PrivacyPolicyPage';
 import { SellerDashboard } from './components/SellerDashboard';
 import type {
-  AdoptablePet,
   BootstrapPayload,
   CartItem,
   CommissionRates,
@@ -30,7 +31,8 @@ import type {
   ServiceListing,
   User,
 } from './types';
-import { CITY_COORDINATES } from './utils/format';
+import { getCityCoordinates } from './utils/format';
+import { handleGlobalPetButtonSound } from './utils/petSounds';
 
 export default function App() {
   const [data, setData] = useState<BootstrapPayload | null>(null);
@@ -52,6 +54,13 @@ export default function App() {
     media.addEventListener('change', applyTheme);
     return () => media.removeEventListener('change', applyTheme);
   }, [themeMode]);
+
+  useEffect(() => {
+    document.addEventListener('click', handleGlobalPetButtonSound, true);
+    return () => {
+      document.removeEventListener('click', handleGlobalPetButtonSound, true);
+    };
+  }, []);
 
   // Persisted Browser State: Cart, Saved Places, Favorite Pets, User Session
   const [cart, setCart] = useState<CartItem[]>(() => {
@@ -117,6 +126,8 @@ export default function App() {
   const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(
     null
   );
+  const [gpsAccuracyMeters, setGpsAccuracyMeters] = useState<number | null>(null);
+  const [gpsLocating, setGpsLocating] = useState(false);
 
   // Modals & Drawers
   const [cartOpen, setCartOpen] = useState(false);
@@ -158,31 +169,100 @@ export default function App() {
 
   const handleUseMyLocation = () => {
     if (!navigator.geolocation) {
-      setUserCoords(CITY_COORDINATES.Manila);
-      showToast('Browser geolocation unavailable — centered on Manila.');
+      showToast('Browser GPS unavailable — search your barangay/street or tap "Pin Where I Am" on the map.');
       scrollToSection('locator');
       return;
     }
-    navigator.geolocation.getCurrentPosition(
+
+    setGpsLocating(true);
+    scrollToSection('locator');
+
+    let bestPos: GeolocationPosition | null = null;
+    let settled = false;
+    let watchId: number | null = null;
+    let maxWaitTimer: number | null = null;
+
+    const finishWithPosition = (pos: GeolocationPosition) => {
+      if (settled) return;
+      settled = true;
+      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+      if (maxWaitTimer !== null) window.clearTimeout(maxWaitTimer);
+
+      const accuracy = Math.round(pos.coords.accuracy || 0);
+      setUserCoords({
+        lat: Number(pos.coords.latitude.toFixed(5)),
+        lng: Number(pos.coords.longitude.toFixed(5)),
+      });
+      setGpsAccuracyMeters(accuracy || null);
+      setLocatorCity('All');
+      setGpsLocating(false);
+
+      if (accuracy > 1500) {
+        const km = Math.max(1, Math.round(accuracy / 1000));
+        showToast(
+          `Your device only gave an approximate network area (±${km} km). Type your barangay/street on the map or drag the pin!`
+        );
+      } else {
+        showToast(
+          accuracy > 0
+            ? `GPS locked (±${accuracy} m)! Drag the purple pin anytime to adjust.`
+            : 'GPS locked! Drag the purple pin anytime to adjust.'
+        );
+      }
+    };
+
+    const finishWithError = () => {
+      if (settled) return;
+      if (bestPos) {
+        finishWithPosition(bestPos);
+        return;
+      }
+      settled = true;
+      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+      if (maxWaitTimer !== null) window.clearTimeout(maxWaitTimer);
+      setGpsLocating(false);
+      setGpsAccuracyMeters(null);
+      showToast(
+        'Browser GPS was blocked or unavailable — search your street/barangay on the map or click "Pin Where I Am"!'
+      );
+    };
+
+    watchId = navigator.geolocation.watchPosition(
       (pos) => {
-        setUserCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-        setLocatorCity('All');
-        showToast('Located your GPS coordinates!');
-        scrollToSection('locator');
+        if (
+          !bestPos ||
+          (pos.coords.accuracy || Infinity) < (bestPos.coords.accuracy || Infinity)
+        ) {
+          bestPos = pos;
+        }
+        // Stop waiting early once we have a genuine street-level GPS fix (<= 150m)
+        if ((pos.coords.accuracy || Infinity) <= 150) {
+          finishWithPosition(pos);
+        }
       },
       () => {
-        const fallbackCity =
-          locatorCity !== 'All' && locatorCity in CITY_COORDINATES
-            ? locatorCity
-            : 'Manila';
-        setUserCoords(
-          CITY_COORDINATES[fallbackCity as keyof typeof CITY_COORDINATES]
-        );
-        showToast(`GPS permission declined — showing places near ${fallbackCity}.`);
-        scrollToSection('locator');
+        if (!bestPos) {
+          navigator.geolocation.getCurrentPosition(
+            finishWithPosition,
+            finishWithError,
+            { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 }
+          );
+        }
       },
-      { timeout: 6000 }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
+
+    maxWaitTimer = window.setTimeout(() => {
+      if (bestPos) {
+        finishWithPosition(bestPos);
+      } else {
+        navigator.geolocation.getCurrentPosition(
+          finishWithPosition,
+          finishWithError,
+          { enableHighAccuracy: false, timeout: 5000, maximumAge: 60000 }
+        );
+      }
+    }, 3500);
   };
 
   // Cart Handlers
@@ -291,9 +371,47 @@ export default function App() {
     });
   };
 
+  const approvedSellerIds = useMemo(
+    () =>
+      new Set(
+        data
+          ? data.sellers
+              .filter((s) => s.status === 'approved')
+              .map((s) => s.id)
+          : []
+      ),
+    [data]
+  );
+
+  const visibleProducts = useMemo(
+    () =>
+      data
+        ? data.products.filter((p) => approvedSellerIds.has(p.sellerId))
+        : [],
+    [data, approvedSellerIds]
+  );
+
+  const visibleServices = useMemo(
+    () =>
+      data
+        ? data.services.filter((s) => approvedSellerIds.has(s.sellerId))
+        : [],
+    [data, approvedSellerIds]
+  );
+
+  const visiblePlaces = useMemo(
+    () =>
+      data
+        ? data.places.filter(
+            (p) => !p.sellerId || approvedSellerIds.has(p.sellerId)
+          )
+        : [],
+    [data, approvedSellerIds]
+  );
+
   const savedPlaces = useMemo(
-    () => (data ? data.places.filter((p) => savedPlaceIds.includes(p.id)) : []),
-    [data, savedPlaceIds]
+    () => visiblePlaces.filter((p) => savedPlaceIds.includes(p.id)),
+    [visiblePlaces, savedPlaceIds]
   );
 
   const favoritePets = useMemo(
@@ -346,6 +464,7 @@ export default function App() {
     orderId?: string;
     rating: number;
     comment: string;
+    customerName?: string;
   }) => {
     const res = await fetch('/api/reviews', {
       method: 'POST',
@@ -353,12 +472,13 @@ export default function App() {
       body: JSON.stringify({
         ...payload,
         customerId: user?.id || 'cust-demo',
-        customerName: user?.name || 'Sofia Reyes',
+        customerName:
+          payload.customerName?.trim() || user?.name || 'Sofia Reyes',
       }),
     });
     if (res.ok) {
       await fetchBootstrap();
-      showToast('Thank you! Verified review published.');
+      showToast('Thank you! Your review is now live.');
     }
   };
 
@@ -371,6 +491,9 @@ export default function App() {
     if (res.ok) {
       await fetchBootstrap();
       showToast('Product published to marketplace!');
+    } else {
+      const err = await res.json().catch(() => ({}));
+      showToast(err.error || 'Could not publish product.');
     }
   };
 
@@ -403,6 +526,9 @@ export default function App() {
     if (res.ok) {
       await fetchBootstrap();
       showToast('Service slot published!');
+    } else {
+      const err = await res.json().catch(() => ({}));
+      showToast(err.error || 'Could not publish service.');
     }
   };
 
@@ -414,16 +540,24 @@ export default function App() {
     }
   };
 
-  const handleRequestPayout = async (sellerId: string) => {
+  const handleRequestPayout = async (payload: {
+    sellerId: string;
+    payoutMethod: 'GCash' | 'Maya' | 'Bank Transfer';
+    accountName: string;
+    accountNumber: string;
+  }) => {
     const res = await fetch('/api/seller/payout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sellerId }),
+      body: JSON.stringify(payload),
     });
     if (res.ok) {
+      const data = await res.json();
       await fetchBootstrap();
       showToast('Payout request submitted!');
+      return data.payout;
     }
+    return null;
   };
 
   const handleUpdateSellerStatus = async (
@@ -437,7 +571,11 @@ export default function App() {
     });
     if (res.ok) {
       await fetchBootstrap();
-      showToast(`Seller marked as ${status}.`);
+      showToast(
+        status === 'rejected'
+          ? 'Business rejected — its products and services are now hidden.'
+          : 'Business approved — its listings are now live!'
+      );
     }
   };
 
@@ -453,8 +591,65 @@ export default function App() {
     }
   };
 
+  const handleUpdateSellerLocation = async (payload: {
+    sellerId: string;
+    category: LocatorCategory;
+    city: string;
+    address: string;
+    phone: string;
+    hoursLabel: string;
+    is24Hours: boolean;
+    lat: number;
+    lng: number;
+  }) => {
+    const res = await fetch('/api/seller/location', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) {
+      await fetchBootstrap();
+      showToast(`Location updated for ${payload.city} on the Pet Care Locator!`);
+    } else {
+      const err = await res.json().catch(() => ({}));
+      showToast(err.error || 'Could not update business location.');
+    }
+  };
+
+  const handleAdminSavePlace = async (payload: {
+    id?: string;
+    name: string;
+    category: LocatorCategory;
+    city: string;
+    address: string;
+    phone: string;
+    hoursLabel: string;
+    is24Hours: boolean;
+    lat: number;
+    lng: number;
+    sellerId?: string;
+  }) => {
+    const res = await fetch('/api/admin/places', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) {
+      await fetchBootstrap();
+      showToast(`${payload.name} pinned in ${payload.city}!`);
+    }
+  };
+
+  const handleAdminDeletePlace = async (placeId: string) => {
+    const res = await fetch(`/api/admin/places/${placeId}`, { method: 'DELETE' });
+    if (res.ok) {
+      await fetchBootstrap();
+      showToast('Location removed from map.');
+    }
+  };
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8F5FF] text-slate-900 dark:bg-[#110D1B] dark:text-slate-100">
+    <div className="min-h-screen flex flex-col bg-gradient-to-br from-[#DFB8FF] via-[#F9B4DA] to-[#CFA6FF] text-slate-900 dark:from-[#1B0A2E] dark:via-[#310E3B] dark:to-[#17092B] dark:text-slate-100">
       <Navbar
         user={user}
         cartCount={cartCount}
@@ -478,7 +673,7 @@ export default function App() {
             orders={data.orders}
             user={user}
             onBackHome={() => setActiveView('home')}
-            onAdvanceOrderStatus={handleAdvanceOrderStatus}
+            onOpenAuth={() => setAuthOpen(true)}
             onSubmitOrderReview={handleSubmitReview}
           />
         ) : activeView === 'saved' && data ? (
@@ -493,6 +688,7 @@ export default function App() {
           <SellerDashboard
             user={user}
             sellers={data.sellers}
+            places={data.places}
             products={data.products}
             services={data.services}
             orders={data.orders}
@@ -506,16 +702,49 @@ export default function App() {
             onDeleteService={handleDeleteService}
             onUpdateOrderStatus={handleAdvanceOrderStatus}
             onRequestPayout={handleRequestPayout}
+            onUpdateLocation={handleUpdateSellerLocation}
           />
         ) : activeView === 'admin' && data ? (
           <AdminDashboard
             sellers={data.sellers}
+            places={data.places}
             products={data.products}
             orders={data.orders}
             commissionRates={data.commissionRates}
             onBackHome={() => setActiveView('home')}
             onUpdateSellerStatus={handleUpdateSellerStatus}
             onSaveCommissionRates={handleSaveCommissionRates}
+            onSavePlace={handleAdminSavePlace}
+            onDeletePlace={handleAdminDeletePlace}
+          />
+        ) : activeView === 'contact' ? (
+          <ContactFaqSection
+            onBackHome={() => setActiveView('home')}
+            onJumpToLocator={() => {
+              setActiveView('home');
+              setTimeout(() => scrollToSection('locator'), 60);
+            }}
+            onEmergencyVet={() => {
+              setActiveView('home');
+              setLocatorCategory('Veterinary Clinic');
+              setLocatorCity('All');
+              setOnly24Hours(true);
+              showToast('Filtered to 24-hour emergency veterinary clinics.');
+              setTimeout(() => scrollToSection('locator'), 60);
+            }}
+            onOpenPrivacy={() => {
+              setActiveView('privacy');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onNotify={showToast}
+          />
+        ) : activeView === 'privacy' ? (
+          <PrivacyPolicyPage
+            onBackHome={() => setActiveView('home')}
+            onOpenContact={() => {
+              setActiveView('contact');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
           />
         ) : (
           <>
@@ -545,28 +774,47 @@ export default function App() {
             {data && (
               <>
                 <LocatorSection
-                  places={data.places}
+                  places={visiblePlaces}
                   reviews={data.reviews}
                   savedPlaceIds={savedPlaceIds}
                   activeCategory={locatorCategory}
                   activeCity={locatorCity}
                   only24Hours={only24Hours}
                   userCoords={userCoords}
+                  gpsAccuracyMeters={gpsAccuracyMeters}
+                  gpsLocating={gpsLocating}
+                  user={user}
+                  sellers={data.sellers}
                   onCategoryChange={setLocatorCategory}
-                  onCityChange={setLocatorCity}
+                  onCityChange={(city) => {
+                    setLocatorCity(city);
+                    if (city !== 'All') {
+                      setUserCoords(null);
+                      setGpsAccuracyMeters(null);
+                    }
+                  }}
                   onToggle24Hours={setOnly24Hours}
                   onUseMyLocation={handleUseMyLocation}
+                  onSetUserCoords={(coords) => {
+                    setUserCoords(coords);
+                    setGpsAccuracyMeters(null);
+                    setLocatorCity('All');
+                  }}
                   onToggleSavePlace={toggleSavePlace}
                   onOpenPlaceReview={(place) => {
                     setPlaceReviewTarget(place);
                     setPlaceRating(5);
                     setPlaceComment('');
                   }}
+                  onOpenAuth={() => setAuthOpen(true)}
+                  onSellerUpdateLocation={handleUpdateSellerLocation}
+                  onAdminSavePlace={handleAdminSavePlace}
+                  onNotify={showToast}
                 />
 
                 <MarketplaceSection
-                  products={data.products}
-                  services={data.services}
+                  products={visibleProducts}
+                  services={visibleServices}
                   reviews={data.reviews}
                   searchQuery={searchQuery}
                   userCoords={userCoords}
@@ -584,7 +832,15 @@ export default function App() {
                 />
 
                 <HowItWorksSection />
-                <CommunityReviewsSection reviews={data.reviews} />
+                <CommunityReviewsSection
+                  reviews={data.reviews}
+                  products={visibleProducts}
+                  services={visibleServices}
+                  places={visiblePlaces}
+                  user={user}
+                  onOpenAuth={() => setAuthOpen(true)}
+                  onSubmitReview={handleSubmitReview}
+                />
               </>
             )}
           </>
@@ -592,7 +848,7 @@ export default function App() {
       </main>
 
       {/* Clean Footer */}
-      <footer className="border-t border-purple-200/70 bg-white py-10 dark:border-purple-900/50 dark:bg-[#140F21]">
+      <footer className="border-t border-purple-300/80 bg-gradient-to-r from-[#E6C3FF]/90 via-[#F9C6E4]/90 to-[#DBB8FF]/90 backdrop-blur-sm py-10 dark:border-purple-900/60 dark:from-[#1E0C33] dark:via-[#2C0F38] dark:to-[#1A0B2B]">
         <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div className="flex items-center gap-3">
             <MascotAvatar size="sm" />
@@ -600,9 +856,9 @@ export default function App() {
               <p className="font-display text-base font-extrabold bg-gradient-to-r from-[#ec4899] to-[#7c3aed] bg-clip-text text-transparent">
                 Adopt Me Philippines
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Pet marketplace, clinic locator & 0%-fee adoption hub · Manila, QC, Cebu &
-                Davao
+              <p className="text-xs text-slate-700 dark:text-purple-200/80">
+                Pet marketplace, clinic locator & 0%-fee adoption hub · Nationwide across
+                the Philippines
               </p>
             </div>
           </div>
@@ -621,6 +877,26 @@ export default function App() {
               className="hover:text-pink-600"
             >
               Saved & Favorites
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveView('contact');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="hover:text-pink-600"
+            >
+              Contact / FAQ&apos;s
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveView('privacy');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="hover:text-pink-600"
+            >
+              Privacy Policy
             </button>
             <button
               type="button"
@@ -686,6 +962,7 @@ export default function App() {
           setTimeout(() => scrollToSection('marketplace'), 60);
         }}
         onTrackOrder={() => setActiveView('orders')}
+        onOpenAuth={() => setAuthOpen(true)}
       />
 
       {/* Auth / Role Modal */}

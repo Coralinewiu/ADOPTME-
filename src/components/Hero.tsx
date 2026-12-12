@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Building2,
   Flame,
+  Flower2,
   HeartHandshake,
   LocateFixed,
   MapPin,
@@ -11,6 +12,7 @@ import {
   Stethoscope,
 } from 'lucide-react';
 import type { LocatorCategory } from '../types';
+import { PHILIPPINE_CITIES } from '../utils/format';
 import { MascotAvatar } from './Mascot';
 
 interface HeroProps {
@@ -48,6 +50,11 @@ const SERVICE_CATEGORIES: Array<{
     icon: Flame,
   },
   {
+    category: 'Pet Cemetery',
+    description: 'Peaceful memorial gardens, plots & pet burial',
+    icon: Flower2,
+  },
+  {
     category: 'Pet Store',
     description: 'Daily nutrition, litter & health essentials',
     icon: ShoppingBag,
@@ -68,22 +75,22 @@ export const Hero: React.FC<HeroProps> = ({
   onBrowseMarketplace,
 }) => {
   const [cityInput, setCityInput] = useState(
-    selectedCity === 'All' ? 'Manila' : selectedCity
+    selectedCity === 'All' ? '' : selectedCity
   );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onCitySearch(cityInput.trim() || 'Manila');
+    onCitySearch(cityInput.trim() || 'All');
   };
 
   return (
     <section className="relative overflow-hidden bg-paw-dots pt-8 pb-14 sm:pt-12 sm:pb-16">
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         {/* Hero Split */}
-        <div className="grid grid-cols-1 items-stretch gap-8 rounded-[2rem] border border-purple-200/70 bg-white p-6 shadow-xl shadow-purple-500/5 sm:p-10 lg:grid-cols-12 dark:border-purple-900/50 dark:bg-[#1B152A]">
+        <div className="grid grid-cols-1 items-stretch gap-8 rounded-[2rem] border border-purple-300/80 bg-gradient-to-br from-[#F7E8FF]/92 via-[#FFE6F4]/92 to-[#F0DCFF]/92 p-6 shadow-xl shadow-purple-700/10 backdrop-blur-sm sm:p-10 lg:grid-cols-12 dark:border-purple-800/60 dark:from-[#26113D]/95 dark:via-[#361344]/95 dark:to-[#1E0F35]/95">
           <div className="flex flex-col justify-center lg:col-span-7">
             <p className="text-sm font-medium text-purple-700 dark:text-purple-300">
-              Manila · Quezon City · Makati · Cebu · Davao
+              Luzon · Visayas · Mindanao · All Around the Philippines
             </p>
             <h1
               className="mt-3 font-display text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl dark:text-white"
@@ -112,16 +119,14 @@ export const Hero: React.FC<HeroProps> = ({
                   list="ph-cities"
                   value={cityInput}
                   onChange={(e) => setCityInput(e.target.value)}
-                  placeholder="Enter city (Manila, Quezon City, Cebu, Davao)"
-                  aria-label="Search by Philippine city"
+                  placeholder="Search any city or province in the Philippines"
+                  aria-label="Search by Philippine city or province"
                   className="h-12 w-full rounded-full border border-purple-200 bg-purple-50/50 pl-11 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-pink-500 focus:outline-none dark:border-purple-800 dark:bg-[#241C38] dark:text-white"
                 />
                 <datalist id="ph-cities">
-                  <option value="Manila" />
-                  <option value="Quezon City" />
-                  <option value="Makati" />
-                  <option value="Cebu" />
-                  <option value="Davao" />
+                  {PHILIPPINE_CITIES.map((city) => (
+                    <option key={city} value={city} />
+                  ))}
                 </datalist>
               </div>
               <button
@@ -162,17 +167,19 @@ export const Hero: React.FC<HeroProps> = ({
           </div>
 
           {/* Right Column: Superhero Cat Mascot */}
-          <div className="flex flex-col items-center justify-center rounded-3xl bg-gradient-to-br from-pink-50 via-purple-50 to-indigo-50 p-6 lg:col-span-5 dark:from-[#261B3B] dark:via-[#211734] dark:to-[#19132B]">
+          <div className="flex flex-col items-center justify-center rounded-3xl bg-gradient-to-br from-[#F3C6FF] via-[#FBC2E4] to-[#E3C1FF] p-6 lg:col-span-5 dark:from-[#3C1459] dark:via-[#4F1649] dark:to-[#29104A]">
             <MascotAvatar size="xl" animate showBubble />
           </div>
         </div>
 
-        {/* 6 Service Category Cards */}
+        {/* 7 Service Category Cards */}
         <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {SERVICE_CATEGORIES.map(({ category, description, icon: Icon }) => (
+          {SERVICE_CATEGORIES.map(({ category, description, icon: Icon }, idx) => (
             <div
               key={category}
-              className="flex items-center justify-between gap-4 rounded-3xl border border-purple-200/70 bg-white p-5 shadow-sm transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-md dark:border-purple-900/50 dark:bg-[#1B152A]"
+              className={`flex items-center justify-between gap-4 rounded-3xl border border-purple-300/75 bg-gradient-to-br from-[#FAF0FF]/95 via-[#FFF0F8]/95 to-[#F3E2FF]/95 p-5 shadow-sm backdrop-blur-sm transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-md dark:border-purple-800/60 dark:from-[#25123B] dark:to-[#301440] ${
+                idx === SERVICE_CATEGORIES.length - 1 ? 'sm:col-span-2 lg:col-span-3' : ''
+              }`}
             >
               <div className="min-w-0">
                 <div className="flex items-center gap-2.5">

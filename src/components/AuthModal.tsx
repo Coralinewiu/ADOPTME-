@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Shield, Store, User as UserIcon, X } from 'lucide-react';
 import type { LocatorCategory, PhilippineCity, User, UserRole } from '../types';
+import { PHILIPPINE_CITIES } from '../utils/format';
 
 interface AuthModalProps {
   open: boolean;
@@ -78,7 +79,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       aria-labelledby="auth-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
     >
-      <div className="relative w-full max-w-md rounded-3xl border border-purple-200 bg-white p-6 shadow-2xl dark:border-purple-900 dark:bg-[#1B152A]">
+      <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl border border-purple-200 bg-white p-5 shadow-2xl sm:p-6 dark:border-purple-900 dark:bg-[#1B152A]">
         <button
           type="button"
           onClick={onClose}
@@ -124,12 +125,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         </p>
 
         {/* One-Click Demo Role Switcher */}
-        <div className="mt-4 grid grid-cols-3 gap-2">
+        <div className="mt-3 grid grid-cols-3 gap-2">
           <button
             type="button"
             disabled={loading}
             onClick={() => quickDemoLogin('customer')}
-            className="flex flex-col items-center gap-1 rounded-2xl border border-purple-200 bg-purple-50/50 p-2.5 text-xs font-semibold text-slate-800 hover:border-pink-400 dark:border-purple-800 dark:bg-[#241C38] dark:text-slate-100"
+            className="flex flex-col items-center gap-1 rounded-2xl border border-purple-200 bg-purple-50/50 p-2 text-xs font-semibold text-slate-800 hover:border-pink-400 dark:border-purple-800 dark:bg-[#241C38] dark:text-slate-100"
           >
             <UserIcon className="h-4 w-4 text-pink-500" />
             <span>Customer</span>
@@ -138,7 +139,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             type="button"
             disabled={loading}
             onClick={() => quickDemoLogin('seller')}
-            className="flex flex-col items-center gap-1 rounded-2xl border border-purple-200 bg-purple-50/50 p-2.5 text-xs font-semibold text-slate-800 hover:border-pink-400 dark:border-purple-800 dark:bg-[#241C38] dark:text-slate-100"
+            className="flex flex-col items-center gap-1 rounded-2xl border border-purple-200 bg-purple-50/50 p-2 text-xs font-semibold text-slate-800 hover:border-pink-400 dark:border-purple-800 dark:bg-[#241C38] dark:text-slate-100"
           >
             <Store className="h-4 w-4 text-purple-500" />
             <span>Demo Seller</span>
@@ -147,14 +148,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             type="button"
             disabled={loading}
             onClick={() => quickDemoLogin('admin')}
-            className="flex flex-col items-center gap-1 rounded-2xl border border-purple-200 bg-purple-50/50 p-2.5 text-xs font-semibold text-slate-800 hover:border-pink-400 dark:border-purple-800 dark:bg-[#241C38] dark:text-slate-100"
+            className="flex flex-col items-center gap-1 rounded-2xl border border-purple-200 bg-purple-50/50 p-2 text-xs font-semibold text-slate-800 hover:border-pink-400 dark:border-purple-800 dark:bg-[#241C38] dark:text-slate-100"
           >
             <Shield className="h-4 w-4 text-violet-500" />
             <span>Demo Admin</span>
           </button>
         </div>
 
-        <div className="mt-5 flex rounded-full border border-purple-200 p-1 dark:border-purple-800">
+        <div
+          data-pet-sound="arf"
+          className="mt-3.5 flex rounded-full border border-purple-200 p-1 dark:border-purple-800"
+        >
           <button
             type="button"
             onClick={() => setMode('login')}
@@ -179,36 +183,36 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3">
+        <form onSubmit={handleSubmit} className="mt-3 space-y-2.5">
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
               Account Role
             </label>
             <select
-              value={role}
+              value={role === 'admin' ? 'customer' : role}
               onChange={(e) => setRole(e.target.value as UserRole)}
               className="h-10 w-full rounded-xl border border-purple-200 bg-purple-50/40 px-3 text-sm text-slate-900 focus:outline-none dark:border-purple-800 dark:bg-[#241C38] dark:text-white"
             >
               <option value="customer">Customer (Pet Owner)</option>
-              <option value="seller">Seller (Pet Store / Vet / Hotel / Cremation)</option>
-              <option value="admin">Admin (Platform Owner)</option>
+              <option value="seller">
+                Seller (Pet Store / Vet / Hotel / Cremation / Cemetery)
+              </option>
             </select>
           </div>
 
-          {mode === 'signup' && (
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Full Name
-              </label>
-              <input
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="h-10 w-full rounded-xl border border-purple-200 bg-purple-50/40 px-3 text-sm text-slate-900 focus:outline-none dark:border-purple-800 dark:bg-[#241C38] dark:text-white"
-              />
-            </div>
-          )}
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
+              Full Name
+            </label>
+            <input
+              type="text"
+              required={mode === 'signup'}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Enter your full name"
+              className="h-10 w-full rounded-xl border border-purple-200 bg-purple-50/40 px-3 text-sm text-slate-900 focus:outline-none dark:border-purple-800 dark:bg-[#241C38] dark:text-white"
+            />
+          </div>
 
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
@@ -254,6 +258,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <option value="Veterinary Clinic">Veterinary Clinic</option>
                   <option value="Pet Hotel">Pet Hotel</option>
                   <option value="Pet Cremation">Pet Cremation</option>
+                  <option value="Pet Cemetery">Pet Cemetery</option>
                 </select>
               </div>
             </div>
@@ -261,19 +266,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-              Primary City
+              City / Province (Anywhere in the Philippines)
             </label>
-            <select
+            <input
+              type="text"
+              list="ph-auth-cities"
+              required
               value={city}
-              onChange={(e) => setCity(e.target.value as PhilippineCity)}
+              onChange={(e) => setCity(e.target.value)}
+              placeholder="Enter your city or province"
               className="h-10 w-full rounded-xl border border-purple-200 bg-purple-50/40 px-3 text-sm text-slate-900 focus:outline-none dark:border-purple-800 dark:bg-[#241C38] dark:text-white"
-            >
-              <option value="Manila">Manila</option>
-              <option value="Quezon City">Quezon City</option>
-              <option value="Makati">Makati</option>
-              <option value="Cebu">Cebu</option>
-              <option value="Davao">Davao</option>
-            </select>
+            />
+            <datalist id="ph-auth-cities">
+              {PHILIPPINE_CITIES.map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
           </div>
 
           <button

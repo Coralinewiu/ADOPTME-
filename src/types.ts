@@ -17,6 +17,7 @@ export type LocatorCategory =
   | 'Pet Hotel'
   | 'Adoption Center'
   | 'Pet Cremation'
+  | 'Pet Cemetery'
   | 'Pet Store'
   | 'Pet Accessories Shop';
 
@@ -28,7 +29,7 @@ export type PaymentMethod = 'GCash' | 'Maya' | 'Card' | 'COD';
 
 export type FulfillmentType = 'delivery' | 'pickup';
 
-export type PhilippineCity = 'Manila' | 'Quezon City' | 'Makati' | 'Cebu' | 'Davao';
+export type PhilippineCity = string;
 
 export interface User {
   id: string;
@@ -37,10 +38,14 @@ export interface User {
   role: UserRole;
   city: PhilippineCity;
   sellerId?: string;
+  phone?: string;
+  shippingAddress?: string;
+  postalCode?: string;
 }
 
 export interface SellerProfile {
   id: string;
+  ownerUid?: string;
   businessName: string;
   ownerName: string;
   category: LocatorCategory;
@@ -55,6 +60,8 @@ export interface SellerProfile {
 export interface Product {
   id: string;
   sellerId: string;
+  sellerOwnerUid?: string;
+  sellerStatus?: 'approved' | 'pending' | 'rejected';
   sellerName: string;
   name: string;
   category: ProductCategory;
@@ -73,6 +80,8 @@ export interface Product {
 export interface ServiceListing {
   id: string;
   sellerId: string;
+  sellerOwnerUid?: string;
+  sellerStatus?: 'approved' | 'pending' | 'rejected';
   sellerName: string;
   name: string;
   serviceType: BookingServiceType;
@@ -100,6 +109,7 @@ export interface Place {
   is24Hours: boolean;
   hoursLabel: string;
   sellerId?: string;
+  sellerStatus?: 'approved' | 'pending' | 'rejected';
 }
 
 export interface AdoptablePet {
@@ -125,6 +135,7 @@ export interface Review {
   targetName: string;
   targetType: 'product' | 'service' | 'place';
   customerId: string;
+  customerUid?: string;
   customerName: string;
   orderId?: string;
   rating: number;
@@ -145,6 +156,7 @@ export interface OrderItem {
   name: string;
   categoryLabel: string;
   sellerId: string;
+  sellerOwnerUid?: string;
   sellerName: string;
   unitPrice: number;
   quantity: number;
@@ -162,6 +174,7 @@ export interface Order {
   id: string;
   orderNumber: string;
   customerId: string;
+  customerUid?: string;
   customerName: string;
   customerPhone: string;
   fulfillmentType: FulfillmentType;
@@ -176,17 +189,25 @@ export interface Order {
   totalPaid: number;
   totalCommission: number;
   totalSellerPayout: number;
+  sellerOwnerUids?: string[];
   status: OrderStatus;
   items: OrderItem[];
   createdAt: string;
   hasReviewed?: boolean;
 }
 
+export type PayoutMethod = 'GCash' | 'Maya' | 'Bank Transfer';
+
 export interface PayoutRequest {
   id: string;
   sellerId: string;
+  sellerOwnerUid?: string;
   sellerName: string;
   amount: number;
+  payoutMethod?: PayoutMethod;
+  accountName?: string;
+  accountNumber?: string;
+  referenceNumber?: string;
   status: 'Processing' | 'Paid';
   requestedAt: string;
 }
@@ -195,6 +216,7 @@ export interface AdoptionApplication {
   id: string;
   petId: string;
   petName: string;
+  applicantUid?: string;
   applicantName: string;
   applicantEmail: string;
   applicantPhone: string;

@@ -6,12 +6,26 @@ import {
   Search,
   ShoppingBag,
   User as UserIcon,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import type { User } from '../types';
 import { MascotAvatar } from './Mascot';
+import {
+  isPetSoundEnabled,
+  playArfArf,
+  setPetSoundEnabled,
+} from '../utils/petSounds';
 
-export type AppView = 'home' | 'orders' | 'saved' | 'seller' | 'admin';
+export type AppView =
+  | 'home'
+  | 'orders'
+  | 'saved'
+  | 'seller'
+  | 'admin'
+  | 'contact'
+  | 'privacy';
 
 interface NavbarProps {
   user: User | null;
@@ -41,6 +55,18 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenAuth,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() =>
+    isPetSoundEnabled()
+  );
+
+  const toggleSound = () => {
+    const next = !soundEnabled;
+    setPetSoundEnabled(next);
+    setSoundEnabled(next);
+    if (next) {
+      playArfArf();
+    }
+  };
 
   const handleLinkClick = (sectionId: string) => {
     setMobileMenuOpen(false);
@@ -53,7 +79,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-purple-200/70 bg-white/90 backdrop-blur-md dark:border-purple-900/50 dark:bg-[#140F21]/90">
+    <header className="sticky top-0 z-40 border-b border-purple-300/80 bg-gradient-to-r from-[#F0D9FF]/92 via-[#FCE0F1]/92 to-[#EAD1FF]/92 backdrop-blur-md dark:border-purple-900/60 dark:from-[#1E0C33]/92 dark:via-[#2D1039]/92 dark:to-[#1A0B2D]/92">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:gap-8">
         {/* Zone 1: Brand Wordmark with Mascot */}
         <button
@@ -95,6 +121,20 @@ export const Navbar: React.FC<NavbarProps> = ({
             className="hover:text-pink-600 dark:hover:text-pink-400 transition-colors whitespace-nowrap shrink-0"
           >
             Adopt
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onSwitchView('contact');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className={`transition-colors whitespace-nowrap shrink-0 ${
+              activeView === 'contact'
+                ? 'font-semibold text-pink-600 dark:text-pink-400'
+                : 'hover:text-pink-600 dark:hover:text-pink-400'
+            }`}
+          >
+            Contact / FAQ&apos;s
           </button>
 
           {user?.role === 'seller' && (
@@ -146,6 +186,21 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Zone 3: Cart & Account Action */}
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <button
+            type="button"
+            data-pet-sound="none"
+            onClick={toggleSound}
+            aria-label={soundEnabled ? 'Mute cute pet button sounds' : 'Unmute cute pet button sounds'}
+            title={soundEnabled ? 'Pet button sounds: ON' : 'Pet button sounds: OFF'}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-purple-200/80 text-slate-700 hover:border-pink-400 hover:text-pink-600 transition-colors dark:border-purple-800 dark:text-slate-200"
+          >
+            {soundEnabled ? (
+              <Volume2 className="h-4 w-4 text-pink-500" />
+            ) : (
+              <VolumeX className="h-4 w-4 text-slate-400" />
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() => onSwitchView('saved')}
@@ -242,6 +297,28 @@ export const Navbar: React.FC<NavbarProps> = ({
               className="rounded-xl bg-purple-50/70 px-3 py-2.5 text-left text-slate-800 dark:bg-[#1E1730] dark:text-slate-100"
             >
               Adopt pets
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onSwitchView('contact');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="rounded-xl bg-purple-50/70 px-3 py-2.5 text-left text-slate-800 dark:bg-[#1E1730] dark:text-slate-100"
+            >
+              Contact / FAQ&apos;s
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onSwitchView('privacy');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="rounded-xl bg-purple-50/70 px-3 py-2.5 text-left text-slate-800 dark:bg-[#1E1730] dark:text-slate-100"
+            >
+              Privacy Policy
             </button>
             <button
               type="button"

@@ -137,12 +137,15 @@ export const MarketplaceSection: React.FC<MarketplaceSectionProps> = ({
             <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
               Pet Marketplace & Bookings
             </h2>
-            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+            <p className="mt-1 text-sm text-slate-800/85 dark:text-purple-100/85">
               Shop curated supplies from local Philippine sellers or book vet & grooming slots.
             </p>
           </div>
 
-          <div className="inline-flex rounded-full border border-purple-200/80 bg-white p-1 dark:border-purple-900/60 dark:bg-[#1B152A]">
+          <div
+            data-pet-sound="arf"
+            className="inline-flex rounded-full border border-purple-300/80 bg-[#FDF7FF]/95 p-1 dark:border-purple-800/60 dark:bg-[#221138]"
+          >
             <button
               type="button"
               onClick={() => setActiveTab('products')}
@@ -171,7 +174,10 @@ export const MarketplaceSection: React.FC<MarketplaceSectionProps> = ({
         {activeTab === 'products' ? (
           <>
             {/* Category Filter Strip */}
-            <div className="mt-6 flex flex-wrap items-center gap-2">
+            <div
+              data-pet-sound="arf"
+              className="mt-6 flex flex-wrap items-center gap-2"
+            >
               {PRODUCT_CATEGORIES.map((cat) => (
                 <button
                   key={cat}
@@ -189,7 +195,7 @@ export const MarketplaceSection: React.FC<MarketplaceSectionProps> = ({
             </div>
 
             {/* Secondary Filters & Sort Bar */}
-            <div className="mt-4 grid grid-cols-2 gap-3 rounded-2xl border border-purple-200/70 bg-white p-3 sm:grid-cols-4 dark:border-purple-900/50 dark:bg-[#1B152A]">
+            <div className="mt-4 grid grid-cols-2 gap-3 rounded-2xl border border-purple-300/80 bg-[#FDF7FF]/95 p-3 sm:grid-cols-4 dark:border-purple-800/60 dark:bg-[#221138]">
               <select
                 value={priceRange}
                 onChange={(e) => setPriceRange(e.target.value as any)}
@@ -275,7 +281,7 @@ export const MarketplaceSection: React.FC<MarketplaceSectionProps> = ({
                 {filteredProducts.map((product) => (
                   <article
                     key={product.id}
-                    className="group flex flex-col overflow-hidden rounded-3xl border border-purple-200/70 bg-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md dark:border-purple-900/50 dark:bg-[#1B152A]"
+                    className="group flex flex-col overflow-hidden rounded-3xl border border-purple-300/80 bg-[#FDF7FF]/95 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md dark:border-purple-800/60 dark:bg-[#221138]"
                   >
                     <button
                       type="button"

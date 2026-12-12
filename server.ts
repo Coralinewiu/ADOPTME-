@@ -1,7 +1,9 @@
 import express from 'express';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { createInitialStore, IMG, type AppStore } from './server/store';
+import { getCityCoordinates } from './src/utils/format';
 import type {
   AdoptablePet,
   AdoptionApplication,
@@ -21,7 +23,7 @@ import type {
 const app = express();
 const PORT = 3000;
 
-app.use(express.json());
+app.use(express.json({ limit: '10mb' }));
 
 // In-memory prototype store seeded with realistic Philippine pet commerce data
 const store: AppStore = createInitialStore();
@@ -102,6 +104,12 @@ app.post('/api/auth/register', (req, res) => {
 app.post('/api/products', (req, res) => {
   const body = req.body as Partial<Product>;
   const seller = store.sellers.find((s) => s.id === body.sellerId) || store.sellers[0];
+  if (seller.status === 'rejected') {
+    res.status(403).json({
+      error: 'Your business account was rejected and cannot publish listings.',
+    });
+    return;
+  }
   const newProduct: Product = {
     id: `prod-${Date.now()}`,
     sellerId: seller.id,
@@ -113,8 +121,8 @@ app.post('/api/products', (req, res) => {
     rating: 5.0,
     reviewCount: 0,
     city: seller.city,
-    lat: 14.5995,
-    lng: 120.9842,
+    lat: getCityCoordinates(seller.city).lat,
+    lng: getCityCoordinates(seller.city).lng,
     image: body.image || IMG.catFood,
     description:
       body.description || 'Quality pet supply listed on Adopt Me Philippines.',
@@ -153,6 +161,12 @@ app.delete('/api/products/:id', (req, res) => {
 app.post('/api/services', (req, res) => {
   const body = req.body as Partial<ServiceListing>;
   const seller = store.sellers.find((s) => s.id === body.sellerId) || store.sellers[0];
+  if (seller.status === 'rejected') {
+    res.status(403).json({
+      error: 'Your business account was rejected and cannot publish services.',
+    });
+    return;
+  }
   const newService: ServiceListing = {
     id: `srv-${Date.now()}`,
     sellerId: seller.id,
@@ -197,8 +211,24 @@ app.post('/api/orders', (req, res) => {
     items,
   } = req.body;
 
+  if (!customerId || typeof customerId !== 'string' || !customerId.trim() || customerId === 'guest') {
+    res.status(401).json({ error: 'Please sign in to place an order.' });
+    return;
+  }
+
   if (!Array.isArray(items) || items.length === 0) {
     res.status(400).json({ error: 'Order must contain at least one item' });
+    return;
+  }
+
+  const hasUnavailableSeller = items.some((rawItem: any) => {
+    const seller = store.sellers.find((s) => s.id === rawItem.sellerId);
+    return !seller || seller.status !== 'approved';
+  });
+  if (hasUnavailableSeller) {
+    res.status(400).json({
+      error: 'One or more items in your cart belong to an inactive or rejected seller.',
+    });
     return;
   }
 
@@ -264,8 +294,8 @@ app.post('/api/orders', (req, res) => {
   const newOrder: Order = {
     id: `ord-${Date.now()}`,
     orderNumber,
-    customerId: customerId || 'cust-demo',
-    customerName: customerName || 'Sofia Reyes',
+    customerId: customerId.trim(),
+    customerName: customerName || 'Adopt Me Customer',
     customerPhone: customerPhone || '+63 917 000 0000',
     fulfillmentType: fulfillmentType || 'delivery',
     shippingAddress: shippingAddress || 'Manila, Philippines',
@@ -384,7 +414,7 @@ app.post('/api/adoptions', (req, res) => {
 
 // Seller Payout Request
 app.post('/api/seller/payout', (req, res) => {
-  const { sellerId } = req.body;
+  const { sellerId, payoutMethod, accountName, accountNumber } = req.body;
   const seller = store.sellers.find((s) => s.id === sellerId);
   if (!seller) {
     res.status(404).json({ error: 'Seller not found' });
@@ -395,6 +425,14 @@ app.post('/api/seller/payout', (req, res) => {
     return;
   }
 
+  const method =
+    payoutMethod === 'Maya' || payoutMethod === 'Bank Transfer'
+      ? payoutMethod
+      : 'GCash';
+  const suffix = Math.random().toString(36).substring(2, 8).toUpperCase();
+  const refPrefix =
+    method === 'Maya' ? 'MYA' : method === 'Bank Transfer' ? 'BNK' : 'GCS';
+
   const amount = seller.availableBalance;
   seller.availableBalance = 0;
   seller.totalWithdrawn += amount;
@@ -404,12 +442,130 @@ app.post('/api/seller/payout', (req, res) => {
     sellerId: seller.id,
     sellerName: seller.businessName,
     amount,
+    payoutMethod: method,
+    accountName:
+      typeof accountName === 'string' && accountName.trim()
+        ? accountName.trim()
+        : seller.businessName,
+    accountNumber: typeof accountNumber === 'string' ? accountNumber.trim() : '',
+    referenceNumber: `PAY-${refPrefix}-${suffix}`,
     status: 'Processing',
     requestedAt: new Date().toISOString().slice(0, 10),
   };
   store.payouts.unshift(payout);
 
   res.status(201).json({ payout, seller, payouts: store.payouts });
+});
+
+// Seller: Set or Update Business Location & Map Pin
+app.put('/api/seller/location', (req, res) => {
+  const {
+    sellerId,
+    city,
+    address,
+    phone,
+    hoursLabel,
+    is24Hours,
+    lat,
+    lng,
+    category,
+  } = req.body as {
+    sellerId?: string;
+    city?: string;
+    address?: string;
+    phone?: string;
+    hoursLabel?: string;
+    is24Hours?: boolean;
+    lat?: number;
+    lng?: number;
+    category?: Product['category'] | any;
+  };
+
+  const seller = store.sellers.find((s) => s.id === sellerId);
+  if (!seller) {
+    res.status(404).json({ error: 'Seller not found' });
+    return;
+  }
+  if (seller.status === 'rejected') {
+    res.status(403).json({
+      error: 'Rejected businesses cannot update public storefront locations.',
+    });
+    return;
+  }
+
+  const cleanCity = (city || seller.city || 'Manila').trim();
+  const fallbackCoords = getCityCoordinates(cleanCity);
+  const resolvedLat =
+    lat !== undefined && !Number.isNaN(Number(lat)) && Number(lat) !== 0
+      ? Number(lat)
+      : fallbackCoords.lat;
+  const resolvedLng =
+    lng !== undefined && !Number.isNaN(Number(lng)) && Number(lng) !== 0
+      ? Number(lng)
+      : fallbackCoords.lng;
+
+  seller.city = cleanCity;
+  if (category) {
+    seller.category = category;
+  }
+
+  store.products.forEach((p) => {
+    if (p.sellerId === seller.id) {
+      p.city = cleanCity;
+      p.lat = resolvedLat;
+      p.lng = resolvedLng;
+    }
+  });
+  store.services.forEach((s) => {
+    if (s.sellerId === seller.id) {
+      s.city = cleanCity;
+    }
+  });
+
+  let place = store.places.find((pl) => pl.sellerId === seller.id);
+  const cleanAddress = (address || `${cleanCity}, Philippines`).trim();
+  const cleanPhone = (phone || '+63 917 000 0000').trim();
+  const cleanHours = is24Hours
+    ? 'Open 24 Hours'
+    : (hoursLabel || '9:00 AM – 8:00 PM').trim();
+
+  if (place) {
+    place.name = seller.businessName;
+    place.category = seller.category;
+    place.city = cleanCity;
+    place.address = cleanAddress;
+    place.phone = cleanPhone;
+    place.lat = resolvedLat;
+    place.lng = resolvedLng;
+    place.is24Hours = Boolean(is24Hours);
+    place.hoursLabel = cleanHours;
+  } else {
+    place = {
+      id: `plc-${Date.now()}`,
+      name: seller.businessName,
+      category: seller.category,
+      city: cleanCity,
+      address: cleanAddress,
+      lat: resolvedLat,
+      lng: resolvedLng,
+      phone: cleanPhone,
+      rating: seller.rating || 5.0,
+      reviewCount: 0,
+      isOpen: true,
+      is24Hours: Boolean(is24Hours),
+      hoursLabel: cleanHours,
+      sellerId: seller.id,
+    };
+    store.places.unshift(place);
+  }
+
+  res.json({
+    seller,
+    place,
+    places: store.places,
+    products: store.products,
+    services: store.services,
+  });
 });
 
 // Admin: Approve or Reject Seller
@@ -422,6 +578,107 @@ app.patch('/api/admin/sellers/:id', (req, res) => {
   }
   seller.status = status;
   res.json(seller);
+});
+
+// Admin: Add or Update Any Place / Seller Location
+app.post('/api/admin/places', (req, res) => {
+  const {
+    id,
+    name,
+    category,
+    city,
+    address,
+    phone,
+    hoursLabel,
+    is24Hours,
+    lat,
+    lng,
+    sellerId,
+  } = req.body;
+
+  const cleanCity = (city || 'Manila').trim();
+  const fallbackCoords = getCityCoordinates(cleanCity);
+  const resolvedLat =
+    lat !== undefined && !Number.isNaN(Number(lat)) && Number(lat) !== 0
+      ? Number(lat)
+      : fallbackCoords.lat;
+  const resolvedLng =
+    lng !== undefined && !Number.isNaN(Number(lng)) && Number(lng) !== 0
+      ? Number(lng)
+      : fallbackCoords.lng;
+  const cleanHours = is24Hours
+    ? 'Open 24 Hours'
+    : (hoursLabel || '9:00 AM – 8:00 PM').trim();
+
+  if (sellerId) {
+    const linkedSeller = store.sellers.find((s) => s.id === sellerId);
+    if (linkedSeller) {
+      linkedSeller.city = cleanCity;
+      if (category) linkedSeller.category = category;
+      store.products.forEach((p) => {
+        if (p.sellerId === linkedSeller.id) {
+          p.city = cleanCity;
+          p.lat = resolvedLat;
+          p.lng = resolvedLng;
+        }
+      });
+      store.services.forEach((s) => {
+        if (s.sellerId === linkedSeller.id) {
+          s.city = cleanCity;
+        }
+      });
+    }
+  }
+
+  const existing = id
+    ? store.places.find((p) => p.id === id)
+    : sellerId
+      ? store.places.find((p) => p.sellerId === sellerId)
+      : undefined;
+
+  if (existing) {
+    existing.name = (name || existing.name).trim();
+    existing.category = category || existing.category;
+    existing.city = cleanCity;
+    existing.address = (address || existing.address).trim();
+    existing.phone = (phone || existing.phone).trim();
+    existing.lat = resolvedLat;
+    existing.lng = resolvedLng;
+    existing.is24Hours = Boolean(is24Hours);
+    existing.hoursLabel = cleanHours;
+    if (sellerId) existing.sellerId = sellerId;
+    res.json({ place: existing, places: store.places });
+    return;
+  }
+
+  const newPlace = {
+    id: `plc-${Date.now()}`,
+    name: (name || 'New Pet Care Location').trim(),
+    category: category || 'Pet Store',
+    city: cleanCity,
+    address: (address || `${cleanCity}, Philippines`).trim(),
+    lat: resolvedLat,
+    lng: resolvedLng,
+    phone: (phone || '+63 917 000 0000').trim(),
+    rating: 5.0,
+    reviewCount: 0,
+    isOpen: true,
+    is24Hours: Boolean(is24Hours),
+    hoursLabel: cleanHours,
+    ...(sellerId ? { sellerId } : {}),
+  };
+  store.places.unshift(newPlace);
+  res.status(201).json({ place: newPlace, places: store.places });
+});
+
+app.delete('/api/admin/places/:id', (req, res) => {
+  const idx = store.places.findIndex((p) => p.id === req.params.id);
+  if (idx === -1) {
+    res.status(404).json({ error: 'Location not found' });
+    return;
+  }
+  const [removed] = store.places.splice(idx, 1);
+  res.json({ deleted: removed.id });
 });
 
 // Admin: Edit Platform Commission Rates
@@ -437,6 +694,130 @@ app.patch('/api/admin/commissions', (req, res) => {
     store.commissionRates.adoption = Math.min(10, Math.max(0, Number(adoption)));
   }
   res.json(store.commissionRates);
+});
+
+let cachedGeminiClient: GoogleGenAI | null = null;
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return null;
+  if (!cachedGeminiClient) {
+    cachedGeminiClient = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+  }
+  return cachedGeminiClient;
+}
+
+// Chuchay AI Pet Care Assistant (Gemini API — Server-Side Only)
+app.post('/api/chuchay/chat', async (req, res) => {
+  const { message, history } = req.body as {
+    message?: string;
+    history?: Array<{ role: 'user' | 'model'; text: string }>;
+  };
+
+  if (!message || !message.trim()) {
+    res.status(400).json({ error: 'Please type a question for Chuchay.' });
+    return;
+  }
+
+  const ai = getGeminiClient();
+  if (!ai) {
+    res.status(503).json({
+      error:
+        'Chuchay AI is not configured yet. Please check your Gemini API key in Settings > Secrets.',
+    });
+    return;
+  }
+
+  try {
+    const sampleProducts = store.products
+      .slice(0, 8)
+      .map((p) => `${p.name} (₱${p.price}, ${p.category})`)
+      .join('; ');
+    const sampleServices = store.services
+      .slice(0, 6)
+      .map((s) => `${s.name} (${s.serviceType}, ₱${s.price})`)
+      .join('; ');
+    const samplePets = store.pets
+      .filter((p) => p.status !== 'Adopted')
+      .slice(0, 6)
+      .map((p) => `${p.name} (${p.species}, ${p.breed}, ${p.city})`)
+      .join('; ');
+    const qcEmergencyVets = store.places
+      .filter((pl) => pl.city === 'Quezon City' && pl.is24Hours)
+      .slice(0, 4)
+      .map((pl) => `${pl.name} (${pl.address})`)
+      .join('; ');
+
+    const systemInstruction = [
+      'You are Chuchay, the friendly, warm Filipino pet-care AI concierge for "Adopt Me" (adoptme.ph), a Philippine pet marketplace, service booking hub, care locator, and 0%-commission pet adoption platform.',
+      'Style & tone: Friendly, helpful, concise (2–5 short sentences or clean bullet points), warm Filipino pet-parent vibe ("Kamusta!", "Salamat!" sparingly where natural).',
+      'Always answer accurately using Adopt Me platform details:',
+      '- Shipping: Metro Manila 1–3 business days, Luzon 3–5 days, Visayas/Mindanao 4–7 days. Standard PH shipping ₱85, FREE on product orders ₱1,500+ or when picking up in-store. Service bookings (vet, grooming, boarding) are In-Clinic/Salon appointments with ₱0 shipping.',
+      '- Payment methods: GCash, Maya, Credit/Debit Card, Cash on Delivery (or Pay at Clinic/Salon for services).',
+      '- Map & GPS: If Wi-Fi GPS points to the wrong area, users can tap "Pin Where I Am" on the Pet Care Locator map, drag the "You are here" pin, or type their barangay/street in the Philippine address search bar.',
+      '- Pet Adoption: 0% platform commission for Aspins and Puspins.',
+      `- Live catalog highlights: Products: ${sampleProducts}. Services: ${sampleServices}. Adoptable pets: ${samplePets}.`,
+      `- Featured 24/7 Quezon City vets: ${qcEmergencyVets || 'Multiple 24/7 veterinary clinics listed across Metro Manila and Quezon City on the Pet Care Locator map'}.`,
+      'Safety: Never prescribe medications or diagnose illnesses. For urgent symptoms or emergencies, advise checking the 24/7 Vet Help button / Pet Care Locator map immediately.',
+    ].join('\n');
+
+    const contents = [
+      ...(Array.isArray(history)
+        ? history.slice(-8).map((turn) => ({
+            role: turn.role === 'model' ? 'model' : 'user',
+            parts: [{ text: String(turn.text || '').slice(0, 1000) }],
+          }))
+        : []),
+      {
+        role: 'user',
+        parts: [{ text: message.trim().slice(0, 1000) }],
+      },
+    ];
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents,
+      config: {
+        systemInstruction,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      },
+    });
+
+    const reply = response.text?.trim();
+    if (!reply) {
+      res.status(502).json({
+        error: 'Chuchay could not generate a reply right now. Please try again.',
+      });
+      return;
+    }
+
+    res.json({ reply });
+  } catch (err: unknown) {
+    const errMessage =
+      err instanceof Error ? err.message : 'Failed to contact Chuchay AI.';
+    const status =
+      errMessage.includes('PERMISSION_DENIED') || errMessage.includes('403')
+        ? 403
+        : errMessage.includes('RESOURCE_EXHAUSTED') || errMessage.includes('429')
+          ? 429
+          : errMessage.includes('API_KEY_INVALID') || errMessage.includes('400')
+            ? 400
+            : 500;
+    const friendly =
+      status === 403 || status === 400
+        ? 'Gemini API key issue detected. Please check your API key in Settings > Secrets.'
+        : status === 429
+          ? 'Chuchay is a little busy right now (rate limit reached). Please try again in a moment.'
+          : errMessage;
+
+    res.status(status).json({ error: friendly });
+  }
 });
 
 async function startServer() {

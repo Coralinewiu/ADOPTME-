@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Heart, MapPin, ShieldCheck, X } from 'lucide-react';
 import type { AdoptablePet, PhilippineCity } from '../types';
-import { formatPHP } from '../utils/format';
+import { formatPHP, PHILIPPINE_CITIES } from '../utils/format';
 
 interface AdoptSectionProps {
   pets: AdoptablePet[];
@@ -39,11 +39,24 @@ export const AdoptSection: React.FC<AdoptSectionProps> = ({
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const cityOptions = useMemo(() => {
+    const citySet = new Set<string>([
+      ...pets.map((p) => p.city),
+      ...PHILIPPINE_CITIES,
+    ]);
+    return ['All', ...Array.from(citySet).sort((a, b) => a.localeCompare(b))];
+  }, [pets]);
+
   const filteredPets = useMemo(() => {
     return pets.filter((pet) => {
       if (speciesFilter !== 'All' && pet.species !== speciesFilter) return false;
       if (ageFilter !== 'All' && pet.ageGroup !== ageFilter) return false;
-      if (cityFilter !== 'All' && pet.city !== cityFilter) return false;
+      if (
+        cityFilter !== 'All' &&
+        pet.city.toLowerCase() !== cityFilter.toLowerCase()
+      ) {
+        return false;
+      }
       return true;
     });
   }, [pets, speciesFilter, ageFilter, cityFilter]);
@@ -77,13 +90,13 @@ export const AdoptSection: React.FC<AdoptSectionProps> = ({
             <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
               Adoptable Pets in the Philippines
             </h2>
-            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+            <p className="mt-1 text-sm text-slate-800/85 dark:text-purple-100/85">
               Meet vaccinated Aspins and Puspins waiting for loving homes. 0% platform
               commission—any shelter fee goes 100% to rescue care.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div data-pet-sound="arf" className="flex flex-wrap items-center gap-2">
             {(['All', 'Dog', 'Cat'] as const).map((sp) => (
               <button
                 key={sp}
@@ -117,23 +130,43 @@ export const AdoptSection: React.FC<AdoptSectionProps> = ({
               aria-label="Filter adoptable pets by city"
               className="h-9 rounded-full border border-purple-200 bg-white px-3 text-xs font-medium text-slate-800 focus:outline-none dark:border-purple-800 dark:bg-[#1B152A] dark:text-slate-100"
             >
-              <option value="All">All Cities</option>
-              <option value="Manila">Manila</option>
-              <option value="Quezon City">Quezon City</option>
-              <option value="Makati">Makati</option>
-              <option value="Cebu">Cebu</option>
-              <option value="Davao">Davao</option>
+              {cityOptions.map((c) => (
+                <option key={c} value={c}>
+                  {c === 'All' ? 'All Philippines' : c}
+                </option>
+              ))}
             </select>
           </div>
         </div>
 
+        {filteredPets.length === 0 ? (
+          <div className="mt-6 rounded-3xl border border-purple-200/70 bg-white p-10 text-center dark:border-purple-900/50 dark:bg-[#1B152A]">
+            <p className="font-display text-base font-bold text-slate-900 dark:text-white">
+              No adoptable pets listed in {cityFilter} right now
+            </p>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              View rescue pets across all Philippine cities or clear your filters.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setSpeciesFilter('All');
+                setAgeFilter('All');
+                setCityFilter('All');
+              }}
+              className="mt-4 rounded-full bg-gradient-to-r from-[#ec4899] to-[#7c3aed] px-5 py-2 text-xs font-semibold text-white"
+            >
+              Show All Philippines
+            </button>
+          </div>
+        ) : (
         <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {filteredPets.map((pet) => {
             const isFav = favoritePetIds.includes(pet.id);
             return (
               <article
                 key={pet.id}
-                className="flex flex-col overflow-hidden rounded-3xl border border-purple-200/70 bg-white shadow-sm transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-md dark:border-purple-900/50 dark:bg-[#1B152A]"
+                className="flex flex-col overflow-hidden rounded-3xl border border-purple-300/80 bg-[#FDF7FF]/95 shadow-sm transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-md dark:border-purple-800/60 dark:bg-[#221138]"
               >
                 <div className="relative aspect-[4/3] w-full overflow-hidden bg-purple-50 dark:bg-[#251C3A]">
                   <img
@@ -209,6 +242,7 @@ export const AdoptSection: React.FC<AdoptSectionProps> = ({
             );
           })}
         </div>
+        )}
       </div>
 
       {/* Adoption Inquiry Modal */}
@@ -290,19 +324,22 @@ export const AdoptSection: React.FC<AdoptSectionProps> = ({
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-                    City
+                    City / Municipality
                   </label>
-                  <select
+                  <input
+                    type="text"
+                    list="ph-adopt-cities"
+                    required
                     value={city}
-                    onChange={(e) => setCity(e.target.value as PhilippineCity)}
+                    onChange={(e) => setCity(e.target.value)}
+                    placeholder="Enter your city or province"
                     className="h-10 w-full rounded-xl border border-purple-200 bg-purple-50/40 px-3 text-sm text-slate-900 focus:border-pink-500 focus:outline-none dark:border-purple-800 dark:bg-[#241C38] dark:text-white"
-                  >
-                    <option value="Manila">Manila</option>
-                    <option value="Quezon City">Quezon City</option>
-                    <option value="Makati">Makati</option>
-                    <option value="Cebu">Cebu</option>
-                    <option value="Davao">Davao</option>
-                  </select>
+                  />
+                  <datalist id="ph-adopt-cities">
+                    {PHILIPPINE_CITIES.map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
                 </div>
               </div>
 
